@@ -29,14 +29,25 @@
 #   SELFTEST_TIMEOUT 等待 RESULT 的超时秒数（默认 20）
 #   SELFTEST_NORUN   1 = 不启动 App，只解析现有日志（负控制用，输出带 -NORUN 标记）
 #
-# 退出码：0 全通过；1 失败；2 用法错误（含期望常量非法）
+# 退出码：0 全通过；1 失败；2 用法错误（含期望常量非法、MIAOPET_APP 非法）；
+#         3 仅解析日志未执行（SELFTEST_NORUN=1 且解析通过）——与"真跑通过"区分，CI 只读退出码
 
 set -u
 
 ROOT="${0:A:h:h}"
-# build.sh 的 OUT = MiaoPet/../摸鱼喵.app，即仓库根下的 摸鱼喵.app
-APP="${MIAOPET_APP:-$ROOT/摸鱼喵.app}"
-[ -d "$APP" ] || APP="$ROOT/../摸鱼喵.app"
+# MIAOPET_APP 显式设置时必须是目录：静默换成默认值会让「App 缺失」这类负控制失效
+# （想测"没有 App 会怎样"，结果脚本拿真 App 跑了一遍并通过，报出的是正常路径的绿灯）。
+if [ -n "${MIAOPET_APP:-}" ]; then
+    if [ ! -d "$MIAOPET_APP" ]; then
+        print -u2 -- "指定的 MIAOPET_APP 不是目录: $MIAOPET_APP"
+        exit 2
+    fi
+    APP="$MIAOPET_APP"
+else
+    # 未设置时才回退：build.sh 的 OUT = MiaoPet/../摸鱼喵.app，即仓库根下的 摸鱼喵.app
+    APP="$ROOT/摸鱼喵.app"
+    [ -d "$APP" ] || APP="$ROOT/../摸鱼喵.app"
+fi
 BIN="$APP/Contents/MacOS/MiaoPet"
 TIMEOUT="${SELFTEST_TIMEOUT:-20}"
 DEFAULT_LOG="/tmp/miaopet_selftest.log"
@@ -55,7 +66,11 @@ case "$MODE" in
         ;;
 esac
 
-if [ ! -x "$BIN" ]; then
+# 顺序有讲究：NORUN 模式根本不需要可执行文件，所以可执行性检查必须放在 NORUN 分支之后。
+# 否则「App 未构建 + 只解析现有日志」这个合法场景会被前一步挡死，NORUN 永远不可达。
+if [ "$NORUN" = "1" ]; then
+    :
+elif [ ! -x "$BIN" ]; then
     print -u2 -- "FAIL: 找不到可执行文件 $BIN（先跑 MiaoPet/build.sh）"
     exit 1
 fi
@@ -189,9 +204,9 @@ if [ "$MODE" = "both" ]; then
     fi
     if [ "$NORUN" = "1" ]; then
         print -- "PASS-NORUN[isolate]: 两份日志各含自己的专属 marker，互不混入（本次未运行）"
-    else
-        print -- "PASS[isolate]: 两份日志各含自己的专属 marker，互不混入"
+        exit 3
     fi
+    print -- "PASS[isolate]: 两份日志各含自己的专属 marker，互不混入"
     exit 0
 fi
 
@@ -201,4 +216,10 @@ if [ -z "${EXPECT_TOTAL:-}" ]; then
 fi
 
 run_one "$FLAG" "$MODE" "$EXPECT_TOTAL" "$DEFAULT_LOG" 0 || exit 1
+
+# NORUN 通过必须用不同的退出码：CI 只读退出码，输出层的 -NORUN 标记机器看不见。
+# 否则「仅解析日志」拿到的证书与「真跑通过」一模一样。
+if [ "$NORUN" = "1" ]; then
+    exit 3
+fi
 exit 0
