@@ -14,9 +14,11 @@ Copyright (c) 2026 本项目作者（下称"发布方"）
     (b) MiaoPet/Resources/expression_patches/ 下的 8 组表情贴片
         （angry、curious、excited、shocked、shy、sleepy、smile、teary）；
     (c) MiaoPet/Resources/static.png、battle_static.png 等静态图；
-    (d) 上述素材的任何裁切、缩放、重采样、调色、合成或其他衍生形式。
+    (d) 上述素材的任何裁切、缩放、重采样、调色、合成或其他衍生形式；
+    (e) docs/天气表情对应_样张.png（以 (a)–(c) 素材合成、拼贴形成的图片）。
 
 **源代码、构建脚本与文档不受本文件约束**，适用根目录 `LICENSE`（MIT）。
+但本文件所列素材（含以素材合成、拼贴形成的图片）不因存放目录而脱离本条款；`docs/` 下的素材拼图仍适用本文件。
 两份文件各管一层，互不覆盖。
 
 ----------------------------------------------------------------
