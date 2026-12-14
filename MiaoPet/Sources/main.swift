@@ -38,7 +38,11 @@ enum Config {
 
     // 自测模式：注入内存值 + 缩短持续时间 + 写日志，验证完整链路
     static let selftestMemFile = "/tmp/miaopet_test_mem.txt"    // 外部写入模拟内存值
-    static let selftestLogFile = "/tmp/miaopet_selftest.log"    // 运行日志
+    // 运行日志：默认 /tmp/miaopet_selftest.log。
+    // 可用环境变量 MIAOPET_SELFTEST_LOG 覆盖，使 --selftest-emotion 与
+    // --selftest-settings 能分别落盘、互不覆盖（旧实现两者共用一份并被后者清空）。
+    static let selftestLogFile: String =
+        ProcessInfo.processInfo.environment["MIAOPET_SELFTEST_LOG"] ?? "/tmp/miaopet_selftest.log"
     static let selftestSampleInterval: TimeInterval = 0.5       // 自测采样间隔
     static let selftestHighHold: TimeInterval = 2.0             // 自测高负载持续（缩短）
     static let selftestLowHold: TimeInterval = 2.0              // 自测低负载持续（缩短）

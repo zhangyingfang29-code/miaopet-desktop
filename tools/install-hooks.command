@@ -21,8 +21,8 @@ cat > "$HOOK" <<'EOF'
 # 由 tools/install-hooks.command 生成：提交前做敏感信息扫描
 ROOT="$(git rev-parse --show-toplevel)"
 "$ROOT/tools/precommit_sensitive_scan.sh" --staged
-status=$?
-if [ $status -ne 0 ]; then
+rc=$?
+if [ $rc -ne 0 ]; then
     echo ""
     echo "提交被拦截：暂存区命中敏感信息。"
     echo "  · 确认是示例文本 → 可微调措辞后重新 add"
@@ -39,8 +39,8 @@ cat > ".git/hooks/pre-push" <<'EOF'
 # 由 tools/install-hooks.command 生成：推送前做全仓扫描（更严）
 ROOT="$(git rev-parse --show-toplevel)"
 "$ROOT/tools/precommit_sensitive_scan.sh"
-status=$?
-if [ $status -ne 0 ]; then
+rc=$?
+if [ $rc -ne 0 ]; then
     echo ""
     echo "推送被拦截：全仓命中敏感信息。确认无误后可 git push --no-verify"
     exit 1
