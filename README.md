@@ -132,7 +132,7 @@ cd 摸鱼喵_MiaoPet_v1.0_学习版
 App 内置了几个命令行入口，方便验证而不必手动等天气变化：
 
 ```bash
-# 变身链路自测（模拟内存负载注入 /tmp/miaopet_test_mem.txt）
+# 变身链路自测（模拟内存负载注入 "${TMPDIR%/}/miaopet_test_mem.txt"）
 ./摸鱼喵.app/Contents/MacOS/MiaoPet --selftest
 
 # 情绪系统自测（27 项断言）
@@ -153,15 +153,18 @@ App 内置了几个命令行入口，方便验证而不必手动等天气变化�
 
 | 文件 | 用途 |
 | --- | --- |
-| `/tmp/miaopet_test_mem.txt` | 写一个负载分值（如 `90`），覆盖真实内存压力 |
-| `/tmp/miaopet_test_weather.json` | 覆盖天气接口返回 |
-| `/tmp/miaopet_test_location.json` | 覆盖 IP 定位结果 |
+| `"${TMPDIR%/}/miaopet_test_mem.txt"` | 写一个负载分值（如 `90`），覆盖真实内存压力 |
+| `"${TMPDIR%/}/miaopet_test_weather.json"` | 覆盖天气接口返回 |
+| `"${TMPDIR%/}/miaopet_test_location.json"` | 覆盖 IP 定位结果 |
 
-日志默认写到 `/tmp/miaopet_selftest.log`。
+日志默认写到 `"${TMPDIR%/}/miaopet_selftest.log"`（本用户私有临时目录，不是全机共享的 `/tmp`）。
+**通过 `tools/selftest-run.sh` 跑时，日志名带本轮 PID，路径以脚本输出里的 `PASS[...]: n/m（日志 <path>）` 为准**——不要照抄这里的默认名去 `cat`。
+
+`tools/selftest-run.sh` 跑 emotion（含 `both`）时会**补建**上表前两个 json（缺则建、已存在不覆盖），并在输出里打 `FIXTURE=<path> (created|present)`。看到 `created` 就说明这一轮的结果依赖脚本替你搭好的环境——不是你机器上本来就有的。
 
 > 注意：自测模式跑完断言后**进程不会自己退出**（它会继续以宠物身份待机），这是设计如此。看日志确认结果后按 `Ctrl+C` 结束，或直接关掉该终端。
 >
-> 另注：`--selftest-emotion` 与 `--selftest-settings` 都会写同一个日志文件并覆盖，两项自测请分开跑。
+> 另注：日志文件**不会被覆盖**。同一路径已存在时 App 直接 `exit 2` 并打印 `SELFTEST_LOG_EXISTS=<path>`（配置错误，不是自测未通过）。想重跑同一项，先删掉旧日志，或加 `MIAOPET_SELFTEST_LOG=<新名字>`（只收纯文件名：≤64 字符，仅 `A-Za-z0-9._-`，不以 `-` 开头）。用 `tools/selftest-run.sh` 则不必管：它每轮传一个带 PID 的新名字。
 
 ---
 

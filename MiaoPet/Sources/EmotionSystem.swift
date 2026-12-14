@@ -32,7 +32,7 @@ final class LocationService {
     static let shared = LocationService()
     private let session = URLSession.shared
     private let cacheFile = NSHomeDirectory() + "/.miaopet_location.json"
-    private let injectFile = "/tmp/miaopet_test_location.json"
+    private let injectFile = Config.tmpRoot + "/miaopet_test_location.json"
 
     var selftestMode = false
     private(set) var lastLocation: LocationInfo?
@@ -189,7 +189,7 @@ final class WeatherService {
     static let shared = WeatherService()
     private let session = URLSession.shared
     private let cacheFile = NSHomeDirectory() + "/.miaopet_weather.json"
-    private let injectFile = "/tmp/miaopet_test_weather.json"
+    private let injectFile = Config.tmpRoot + "/miaopet_test_weather.json"
 
     /// 自测模式：从注入文件读取天气，不联网
     var selftestMode = false

@@ -36,25 +36,122 @@ enum Config {
     static let lowHoldSeconds: TimeInterval = 20         // 低负载需持续的秒数
     static let transitionDuration: TimeInterval = 0.7    // 变身过渡时长（秒）
 
-    // 自测模式：注入内存值 + 缩短持续时间 + 写日志，验证完整链路
-    static let selftestMemFile = "/tmp/miaopet_test_mem.txt"    // 外部写入模拟内存值
-    // 运行日志：默认 /tmp/miaopet_selftest.log。
-    // MIAOPET_SELFTEST_LOG 可覆盖，但只接受解析后仍落在 /tmp（macOS: /private/tmp）
-    // 之下的路径；越界一律回落默认值（自测不因配置错误而失败）。
-    // 约束放在「值进入系统的位置」，不放在 5 个写入点上——否则将来新增第 6 个自测就漏了。
-    static let selftestLogFile: String = {
-        guard let raw = ProcessInfo.processInfo.environment["MIAOPET_SELFTEST_LOG"],
-              !raw.isEmpty else { return "/tmp/miaopet_selftest.log" }
-        let canon = URL(fileURLWithPath: raw).standardizedFileURL.resolvingSymlinksInPath().path
-        let tmpRoot = URL(fileURLWithPath: "/tmp").resolvingSymlinksInPath().path
-        return canon.hasPrefix(tmpRoot + "/") ? canon : "/tmp/miaopet_selftest.log"
+    // 自测临时根：只用来「拼路径」，不用来「判路径」。
+    // 为什么不用全机共享的临时目录：那里的 sticky 位只保护「我已创建条目的删除/改名」，
+    // 不保护「路径被先占位」——占位者把目录建成 0777 就能在脚本清空日志之后追加一行，
+    // 而脚本取 tail -1，追加即赢（实测预置一份 RESULT 全 PASS 的日志，三条断言全过）。
+    // 本用户私有目录下别人连在里面建条目的权限都没有：没有这条竞态，因此不需要检查。
+    //
+    // 优先读 TMPDIR 而不是 NSTemporaryDirectory()，是实测定下来的：NSTemporaryDirectory()
+    // 不读 TMPDIR 环境变量（实测把 TMPDIR 指到别的目录时它仍返回本用户私有临时目录）。
+    // 若这里走 NSTemporaryDirectory()，脚本按 $TMPDIR 去找日志就会与 App 写的位置分叉，
+    // 而脚本的 TMPDIR=$(mktemp -d) 隔离也就名存实亡。
+    static let tmpRoot: String = {
+        let env = ProcessInfo.processInfo.environment
+        // 三种空值分开报：未设置 / 被显式清空 的后果不同，合成一句会让用户去查权限。
+        guard let raw = env["TMPDIR"] else {
+            FileHandle.standardError.write(Data("TMPDIR 未设置：自测日志必须落在本用户私有临时目录，请先 export TMPDIR。\n".utf8))
+            exit(2)
+        }
+        if raw.isEmpty {
+            FileHandle.standardError.write(Data("TMPDIR 被显式清空（设成了空串）：请 unset TMPDIR 或给出一个目录。\n".utf8))
+            exit(2)
+        }
+        // 相对路径会随「当时的工作目录」漂移：看起来私有、实际落点不确定，比共享目录更难发现。
+        if !raw.hasPrefix("/") {
+            FileHandle.standardError.write(Data("TMPDIR 不是绝对路径：\(raw)\n".utf8))
+            exit(2)
+        }
+        let p = URL(fileURLWithPath: raw).standardizedFileURL.resolvingSymlinksInPath().path
+        // 归一化这一步本身会把「根」变成「空」："/".dropLast() == ""。
+        // 若放过它，日志路径就变成 "/miaopet_selftest.log"——写进文件系统根。
+        // 这不是防呆：这条链上只有这一处会把"根目录"转换成"根下的文件"。
+        if p.isEmpty || p == "/" {
+            FileHandle.standardError.write(Data("TMPDIR 归一化后是文件系统根 /：不允许把日志写到根下。请指向本用户私有临时目录（unset TMPDIR 即用默认值）。\n".utf8))
+            exit(2)
+        }
+        let root = p.hasSuffix("/") ? String(p.dropLast()) : p
+
+        // 根校验：判据用「目录属性」，不用「名字」。
+        // 名字判据在这个仓库已翻车三次（路径串相等、裸 hasPrefix、符号位比较）：
+        // 同一目录 shell 与 Foundation 给的规范形不同，且有前缀兄弟目录可被误判。
+        // 属性判据（inode 上的 uid / mode / 类型）与路径怎么写、谁在解析都无关，
+        // 而且两侧（App 与 tools/selftest-run.sh）能用同一套语义各自独立判一次。
+        var stb = stat()
+        guard stat(root, &stb) == 0 else {
+            FileHandle.standardError.write(Data("TMPDIR 指向的目录不可 stat（不存在或不可访问）: \(root)\n".utf8))
+            exit(2)
+        }
+        if (stb.st_mode & S_IFMT) != S_IFDIR {
+            FileHandle.standardError.write(Data("TMPDIR 指向的不是目录: \(root)\n".utf8))
+            exit(2)
+        }
+        if stb.st_uid != getuid() {
+            FileHandle.standardError.write(Data("TMPDIR 根属主不是本用户: \(root)（属主 \(stb.st_uid)，本用户 \(getuid())）\n".utf8))
+            exit(2)
+        }
+        // group 或 other 可写 = 别人能在这个目录里建/替换同名文件，
+        // 于是「我的日志」可以被预置成一份全 PASS 的内容（比截断文件严重得多）。
+        if (stb.st_mode & 0o022) != 0 {
+            FileHandle.standardError.write(Data("TMPDIR 根 group 或 other 可写: \(root)（mode \(String(stb.st_mode & 0o7777, radix: 8))）\n".utf8))
+            exit(2)
+        }
+        return root
     }()
+
+    // 自测模式：注入内存值 + 缩短持续时间 + 写日志，验证完整链路
+    static let selftestMemFile = tmpRoot + "/miaopet_test_mem.txt"    // 外部写入模拟内存值
+
+    // 运行日志文件名：MIAOPET_SELFTEST_LOG 只收**纯文件名**，不收路径；实际路径 = tmpRoot/名字。
+    //
+    // 为什么只收文件名：路径判据在这套技术栈里没有稳定执行主体。
+    // 实测三条，任何一条都足以否掉「比路径」：
+    //   ① 同一目录两套 Normalize 结果不同：shell `cd -P && pwd -P` 给 /private/var/…/T，
+    //      Foundation `resolvingSymlinksInPath()` 给 /var/…/T。字符串相等的断言会在正常路径上假红。
+    //   ② 同一个字符串路径，Foundation 的解析结果随「叶文件是否存在」漂移
+    //      （不存在 → /private/var/…，存在 → /var/…）。于是 hasPrefix 判据的判决也随文件存在与否漂移。
+    //   ③ 裸 hasPrefix(root)（根不带尾斜杠）会把同前缀兄弟目录 …/TX/ 判成「根内」。
+    // 只收纯文件名后，①②③ 全部消失：没有路径，就没有路径比较。
+    //
+    // 越界不写、不回落、exit 2：回落等于把调用方正试图避开的碰撞原样放回去，
+    // 而「写 A 读 B」会让脚本把一条路径 bug 报成「崩溃、超时或断言未跑完」——
+    // 报错指向错误的原因，比失败更难查。
+    // 约束放在「值进入系统的位置」，不放在各个写入点上——否则将来新增自测就漏了。
+    //
+    // 不传这个变量时用固定默认名，并把实际路径打到 stdout：
+    // 这是「固定名日志」唯一的产生方式，而 SELFTEST_NORUN_LOG 要解析的正是固定名
+    // （每轮唯一名带 PID，别次运行读不到）。只写进日志首行是不够的——那时你得先知道
+    // 日志在哪才能读到它，而"日志在哪"正是要回答的问题。
+    static let selftestLogFile: String = {
+        let defaultName = "miaopet_selftest.log"
+        guard let raw = ProcessInfo.processInfo.environment["MIAOPET_SELFTEST_LOG"],
+              !raw.isEmpty else {
+            let path = tmpRoot + "/" + defaultName
+            FileHandle.standardOutput.write(Data("SELFTEST_LOG_DEFAULT=\(path)\n".utf8))
+            return path
+        }
+        if isValidLogFileName(raw) { return tmpRoot + "/" + raw }
+        FileHandle.standardError.write(Data("SELFTEST_LOG_REJECTED=\(raw)\n".utf8))
+        FileHandle.standardError.write(Data(
+            "MIAOPET_SELFTEST_LOG 只接受纯文件名（≤64 字符，仅 A-Za-z0-9._-，不以 - 开头，非 . / ..）；默认 \(defaultName)\n"
+            .utf8))
+        exit(2)
+    }()
+
+    /// 纯文件名判据：一条式子，无规范化、无路径比较、不看文件是否存在。
+    private static func isValidLogFileName(_ s: String) -> Bool {
+        if s.isEmpty || s.count > 64 { return false }
+        if s == "." || s == ".." || s.hasPrefix("-") { return false }
+        let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
+        return s.allSatisfy { allowed.contains($0) }
+    }
     static let selftestSampleInterval: TimeInterval = 0.5       // 自测采样间隔
     static let selftestHighHold: TimeInterval = 2.0             // 自测高负载持续（缩短）
     static let selftestLowHold: TimeInterval = 2.0              // 自测低负载持续（缩短）
 
-    // 天气节气情绪：自测日志与刷新节奏
-    static let emotionSelftestLogFile = "/tmp/miaopet_emotion_selftest.log"
+    // 天气节气情绪：刷新节奏
+    // （曾有一个 emotionSelftestLogFile 常量：全仓只有声明、没有任何读取点，改它不生效。
+    //   一个"改它没用"的默认值比没有默认值更容易骗人，已删。）
     static let weatherRefreshInterval: TimeInterval = 30 * 60   // 天气每 30 分钟刷新一次
 
     // 整点关怀时段（可被设置覆盖）
@@ -165,6 +262,60 @@ final class Settings {
 
 // MARK: - 自测日志
 
+/// 新建自测日志，并把首行写成路径回报：`SELFTEST_LOG=<实际路径> devino=<st_dev>:<st_ino>`。
+///
+/// 为什么首行要有这个：没有它，脚本只能从「日志空」猜三件事——App 没写、写了不是这个文件、
+/// 真崩了。三者都是 exit 1，但原因完全不同，查错的人会被指向错的方向。
+///
+/// 为什么回报 devino 而不是让脚本比路径串：shell 与 Foundation 对同一目录给出的规范形不同
+/// （`cd -P` → `/private/var/…/T`，Foundation → `/var/…/T`），比字符串会在**正常路径上假红**。
+/// `st_dev:st_ino` 相等 ⟺ 是同一个文件，与路径怎么写无关。
+///
+/// 用同一个 fd 取 devino（`open` 后 `fstat`）而不是「写完再 stat 一次」：
+/// 两次查找之间文件可能被换掉，那样量到的就不是刚写的那个文件。
+/// 仍然只走 Config.selftestLogFile 这一个常量，不另起写点。
+///
+/// 用 `O_EXCL` 而**不是** `O_TRUNC`：这是全链路上唯一的「建日志」动作，
+/// 目标已存在就直接判配置错误。理由是文件身份的语义——「我读到的那份文件就是我写的这份」，
+/// 靠的不是覆盖，而是「在我之前它不存在」。
+///   - `O_TRUNC` 会把别人（或上一次运行）的文件清空再写：日志路径若被预置，
+///     覆盖动作本身就把「预置」变成了「我的结果」；
+///   - 这个守卫装在 App 里而不是脚本里，是因为脚本不是唯一的入口——手敲命令行、
+///     别的包装脚本都能直接调 App。装在被写的那一侧，才覆盖所有入口；
+///     脚本侧若也建一次文件，就会把这里的 `O_EXCL` 变成恒失败（同一份守卫装两处，
+///     第一处让第二处永远报错），所以脚本那边一个字都不写。
+///
+/// 代价写在这里，免得下一个人踩：`O_EXCL` 使本函数**一次进程只能成功调用一次**。
+/// 现在四个调用点分属互斥的启动参数（--selftest / --demo-emotions / --selftest-emotion /
+/// --selftest-settings），一次运行只命中一个。若将来出现「先跑 A 再跑 B」的组合入口，
+/// 第二个会在 EEXIST 处 exit 2——那时要么给 B 换日志名，要么把「建日志」提到入口处只做一次。
+func resetSelftestLog() {
+    let path = Config.selftestLogFile
+    let fd = path.withCString { open($0, O_WRONLY | O_CREAT | O_EXCL, 0o644) }
+    if fd < 0 {
+        let e = errno
+        if e == EEXIST {
+            // 配错要能和「测坏」分开：退出码 2 是配置非法，1 才是自测未通过。
+            FileHandle.standardError.write(Data("SELFTEST_LOG_EXISTS=\(path)\n".utf8))
+            FileHandle.standardError.write(Data((
+                "日志文件已存在，拒绝覆盖：\(path)\n"
+                + "  怎么办：删除该日志后重跑，或改用 MIAOPET_SELFTEST_LOG=<新名字> 指定另一个文件名。\n").utf8))
+            exit(2)
+        }
+        // 建不出来就说出来；静默失败会让下一层把它读成「App 崩了」。
+        FileHandle.standardError.write(Data("SELFTEST_LOG_UNWRITABLE=\(path) errno=\(e)\n".utf8))
+        return
+    }
+    var st = stat()
+    let devino = fstat(fd, &st) == 0 ? "\(st.st_dev):\(st.st_ino)" : "unavailable"
+    let header = "SELFTEST_LOG=\(path) devino=\(devino)\n"
+    _ = header.withCString { write(fd, $0, strlen($0)) }
+    close(fd)
+}
+
+/// 只在「这次已经报过日志缺失」时置位：缺文件是每行都失败的持续状态，但不能每行刷一次 stderr。
+private var selftestLogMissingReported = false
+
 /// 追加一行日志到自测文件（仅自测模式调用）。带时间戳，便于核对判定时序。
 func selftestLog(_ line: String) {
     let fmt = DateFormatter()
@@ -175,8 +326,13 @@ func selftestLog(_ line: String) {
         handle.seekToEndOfFile()
         handle.write(data)
         handle.closeFile()
-    } else {
-        try? stamped.write(toFile: Config.selftestLogFile, atomically: false, encoding: .utf8)
+    } else if !selftestLogMissingReported {
+        // 这里**不**兜底新建：建日志只剩 resetSelftestLog 一个口子（`O_EXCL`）。
+        // 原来这里有一个 `write(toFile:atomically:false)` 兜底，等于给那条守卫开侧门——
+        // 它建出来的文件没有 SELFTEST_LOG= 首行，脚本会判「App 未回报路径」，
+        // 把人指向「回报逻辑坏了」，而真因是「日志根本没建起来」。
+        selftestLogMissingReported = true
+        FileHandle.standardError.write(Data("SELFTEST_LOG_MISSING=\(Config.selftestLogFile)\n".utf8))
     }
 }
 
@@ -618,7 +774,7 @@ final class BubbleWindow: NSWindow {
             MemoryMonitor.shared.selftestMode = true
             formMode = .auto
             form = .idle
-            try? "".write(toFile: Config.selftestLogFile, atomically: true, encoding: .utf8)
+            resetSelftestLog()
             selftestLog("SELFTEST_BEGIN form=idle mode=auto threshold_high=\(Config.memoryHighThreshold) low=\(Config.memoryLowThreshold) sample=\(Config.selftestSampleInterval)s highHold=\(Config.selftestHighHold)s lowHold=\(Config.selftestLowHold)s")
         }
 
@@ -642,7 +798,7 @@ final class BubbleWindow: NSWindow {
             dnd = true                 // 抑制整点/天气气泡，避免与情绪名气泡叠加
             formMode = .forceIdle
             form = .idle
-            try? "".write(toFile: Config.selftestLogFile, atomically: true, encoding: .utf8)
+            resetSelftestLog()
             selftestLog("DEMO_BEGIN 8 个表情，每个停留 \(Int(demoHold)) 秒")
         }
 
@@ -652,7 +808,7 @@ final class BubbleWindow: NSWindow {
             WeatherService.shared.selftestMode = true
             emotionEngine.selftestMode = true
             emotionEngine.log = { selftestLog($0) }
-            try? "".write(toFile: Config.selftestLogFile, atomically: true, encoding: .utf8)
+            resetSelftestLog()
             selftestLog("EMOTION_SELFTEST_BEGIN")
         }
 
@@ -1097,9 +1253,9 @@ final class BubbleWindow: NSWindow {
 
     // MARK: 表情巡览 demo（--demo-emotions）
 
-    /// 依次巡览 8 个表情，每个停留 3 秒；同步导出干净样张到 /tmp/miaopet_emotion_demo。
+    /// 依次巡览 8 个表情，每个停留 3 秒；同步导出干净样张到 <Config.tmpRoot>/miaopet_emotion_demo。
     private func startEmotionDemo() {
-        let dir = "/tmp/miaopet_emotion_demo"
+        let dir = Config.tmpRoot + "/miaopet_emotion_demo"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         demoIndex = 0
         showDemoEmotion(at: 0)
@@ -1145,7 +1301,7 @@ final class BubbleWindow: NSWindow {
         if let tiff = img.tiffRepresentation,
            let rep = NSBitmapImageRep(data: tiff),
            let png = rep.representation(using: .png, properties: [:]) {
-            let path = String(format: "/tmp/miaopet_emotion_demo/%d_%@_%@.png",
+            let path = String(format: Config.tmpRoot + "/miaopet_emotion_demo/%d_%@_%@.png",
                               index + 1, name, vp.eye.rawValue)
             try? png.write(to: URL(fileURLWithPath: path))
         }
@@ -1195,6 +1351,12 @@ final class BubbleWindow: NSWindow {
         let locOK = locResult != nil && abs((locResult?.lat ?? 0) - 24.4798) < 0.01
                     && (locResult?.city ?? "") == "注入城市" && locResult?.source == "injected"
         selftestLog("LOC 注入定位 lat=\(locResult?.lat ?? 0) lon=\(locResult?.lon ?? 0) city=\(locResult?.city ?? "") src=\(locResult?.source ?? "") => \(locOK ? "PASS" : "FAIL")")
+        // src=injected-nil 只说明「注入文件读不到或不是合法 JSON」，不是定位失败。
+        // 不点出来，26/27 会被读成「注入逻辑坏了」，而实际原因常常是文件不在这台机器上
+        // （临时目录被系统清过、或跑的人换了 TMPDIR）。
+        if (locResult?.source ?? "") == "injected-nil" {
+            selftestLog("LOC 注入文件缺失或不可解析，疑似注入文件不存在：\(Config.tmpRoot)/miaopet_test_location.json")
+        }
 
         selftestLog("=== SCENARIO 场景验证 ===")
         let mkDate: (Int, Int, Int) -> Date = { y, m, d in
@@ -1292,7 +1454,7 @@ final class BubbleWindow: NSWindow {
 
     /// 设置持久化 / 时段判定 / 声音闸门自测。验证新增设置项的读写与防打扰约束。
     private func runSettingsSelftest() {
-        try? "".write(toFile: Config.selftestLogFile, atomically: true, encoding: .utf8)
+        resetSelftestLog()
         selftestLog("=== SETTINGS SELFTEST BEGIN ===")
         let s = Settings.shared
         var pass = 0, total = 0
@@ -1338,7 +1500,7 @@ final class BubbleWindow: NSWindow {
 
     /// 离屏渲染各天气下的猫，导出 PNG 样张（供内部目视验收表情变化）。
     private func exportVisualSamples() {
-        let dir = "/tmp/miaopet_visual_samples"
+        let dir = Config.tmpRoot + "/miaopet_visual_samples"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         guard let base = idleFrames.first else { return }
         let scenarios: [(String, Emotion, WeatherKind)] = [

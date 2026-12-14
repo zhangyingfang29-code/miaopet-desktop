@@ -40,7 +40,7 @@
 | --- | --- | --- | --- |
 | 写偏好设置 | 首次启动及每次改设置 | 在 `~/Library/Preferences/com.moyu.miaopet.plist` 记录形态、位置、音量、透明度、时段等 | 右键退出后删除该 plist |
 | 创建悬浮窗口 | 启动即发生 | 无边框、置顶、不进 Dock、不抢焦点；层级为 floating | 退出 App |
-| 写 `/tmp` 日志 | 仅在自测模式 | `/tmp/miaopet_selftest.log` 等 | 系统重启自动清空，或手动删除 |
+| 写临时目录日志 | 仅在自测模式 | `"${TMPDIR%/}"/miaopet_selftest*.log` 等，落在**本用户私有临时目录**（`drwx------`，他用户不可读写） | 系统按 `$TMPDIR` 生命周期清理，或手动删除 |
 | 写项目内日志 | 装了跟随守卫后 | 项目目录 `.guard.log`、`.guard.err.log` | 删除该文件 |
 | 注册 launchd 服务 | **仅当你双击"安装跟随守卫"** | 写入 `~/Library/LaunchAgents/com.moyu.miaopet.guard.plist`，每 3 秒执行一次 `miaopet_guard.sh` | 双击"卸载跟随守卫" |
 | 结束进程 | 装了守卫且 WorkBuddy 退出时 | 对匹配 `摸鱼喵.app/Contents/MacOS/MiaoPet` 的进程发 `pkill` | 卸载守卫即可停止该行为 |
