@@ -1,6 +1,6 @@
 // ============================================================
 // 摸鱼喵 MiaoPet · 学习版 v1.0（内部版本 v3.10）
-// 代码许可：MIT License（可使用、修改、商用），见根目录 LICENSE。
+// 代码许可：PolyForm Noncommercial 1.0.0（禁止商业用途），见根目录 LICENSE。
 // 素材许可：角色形象与图像素材保留所有权利、禁止商业用途，
 //           版权归 WorkBuddy 图鉴及原权利人所有，见 LICENSE-ASSETS。
 // 本项目为学习演示性质，与 WorkBuddy 官方无关，不代表官方立场。
@@ -1751,7 +1751,7 @@ final class BubbleWindow: NSWindow {
         安静待机，不抢焦点、不进 Dock；主动撸它才轻声回应。
         WorkBuddy 在，它就在；WorkBuddy 退出，它随之离开。
         ——————————————
-        代码以 MIT 许可开放，可自由使用、修改、商用。
+        代码按 PolyForm Noncommercial 1.0.0 开放：可非商业地使用、修改、分发，禁止商业用途。
         角色形象与图像素材保留所有权利、禁止商业用途，
         版权归 WorkBuddy 图鉴及原权利人所有。
         """

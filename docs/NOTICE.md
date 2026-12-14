@@ -2,7 +2,7 @@
 
 ## 一、这些文档是谁的
 
-本目录的四份 `.md` 文档为本项目作者原创文字，按根目录 `LICENSE`（MIT License）授权，可引用、转载、商用，注明出处即可（下表第五行 `天气表情对应_样张.png` 是图像素材，不适用本节授权，见第五节）：
+本目录的四份 `.md` 文档为本项目作者原创文字，按根目录 `LICENSE`（PolyForm Noncommercial 1.0.0）授权，可非商业地引用、转载，并随附本条款或其 URL（下表第五行 `天气表情对应_样张.png` 是图像素材，不适用本节授权，见第五节）：
 
 | 文件 | 性质 | 是否含上游文件 |
 | --- | --- | --- |
@@ -29,11 +29,11 @@
 
 那说明本项目写得不严谨。请通过 `SECURITY.md` 第八节的私密渠道告知，我会核对后修改或删除。
 
-## 五、图像素材不适用本目录的 MIT 授权
+## 五、图像素材不在本目录的代码授权范围内
 
-- 本目录的 `.md` 文档为本项目作者原创文字，按根目录 `LICENSE`（MIT）授权；
+- 本目录的 `.md` 文档为本项目作者原创文字，按根目录 `LICENSE`（PolyForm Noncommercial 1.0.0）授权；
 - 但 `天气表情对应_样张.png` **不是文字作品**，它是 `MiaoPet/Resources/` 下角色素材的合成拼图：其中的角色形象权利归 WorkBuddy 图鉴及原权利人（理由同 `内部测试证据/NOTICE.md` 第三节与 `MiaoPet/Resources/NOTICE.md`）；
-- 因此该 PNG **适用根目录 `LICENSE-ASSETS`，不适用 MIT**，**不得商用**，也不得单独提取再分发；
+- 因此该 PNG **适用根目录 `LICENSE-ASSETS`，不在代码许可范围内**，**不得商用**，也不得单独提取再分发；
 - 该 PNG 放在 `docs/` 目录下不改变其性质——`LICENSE-ASSETS` 明确：素材不因存放目录而脱离该条款。
 
-详见根目录 `LICENSE`（MIT）、`LICENSE-ASSETS`、`THIRD-PARTY-NOTICES.md` 第 8 行。
+详见根目录 `LICENSE`（PolyForm Noncommercial 1.0.0）、`LICENSE-ASSETS`、`THIRD-PARTY-NOTICES.md` 第 8 行。

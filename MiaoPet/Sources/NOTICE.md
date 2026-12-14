@@ -6,8 +6,8 @@
 
 本项目为**零第三方依赖**实现：没有 `Package.swift`、没有 `Podfile`、没有 `node_modules`、没有 vendored 源码。编译只依赖 Apple 官方 Swift 工具链与系统框架。因此不存在以下两类常见风险：
 
-- 不会出现"把别人的 MIT 代码套上自己的许可"（没有别人的代码）；
-- 不会出现"声明 MIT 却夹带 GPL 代码"的许可冲突（无外部代码）。
+- 不会出现"把别人的开源代码套上自己的许可"（没有别人的代码）；
+- 不会出现"声明一种许可却夹带另一种许可的代码"的冲突（无外部代码）。
 
 对系统框架（AppKit / AVFoundation / CoreGraphics / ServiceManagement / Darwin）的使用，属正常 API 调用，受 Apple 相应开发协议约束，不构成本仓库的再分发。
 
@@ -28,6 +28,6 @@
 
 ## 四、许可
 
-本目录代码按根目录 `LICENSE`（MIT License）授权：**可自由使用、修改、商用、闭源分发**，保留版权与许可声明即可。每文件头部亦有许可注释，可与 LICENSE 互相印证。
+本目录代码按根目录 `LICENSE`（PolyForm Noncommercial 1.0.0）授权：可**非商业地**使用、修改、闭源分发；**禁止商业用途**，分发时须随附本条款或其 URL。每文件头部亦有许可注释，可与 LICENSE 互相印证。
 
 详见 `THIRD-PARTY-NOTICES.md` 第五节、`LICENSE`。

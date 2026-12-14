@@ -3,7 +3,7 @@
 > 对应作品：摸鱼喵 MiaoPet 学习版 v1.0 ｜ 更新：2026-12-13
 >
 > 本文件回答三个问题：**这只喵身上，哪些东西不是我的？我要不要为它负责？你拿去用会不会踩到别人的权利？**
-> 每一行都给出可核查的具体路径，不接受"谢谢作者"式的空口致谢。若本表与许可条款冲突，以 `LICENSE`（代码，MIT）与 `LICENSE-ASSETS`（素材）为准。
+> 每一行都给出可核查的具体路径，不接受"谢谢作者"式的空口致谢。若本表与许可条款冲突，以 `LICENSE`（代码，PolyForm Noncommercial 1.0.0）与 `LICENSE-ASSETS`（素材）为准。
 
 ---
 
@@ -19,7 +19,7 @@
 | 6 | **ip-api.com** IP 定位接口 | **使用**：运行时粗定位城市 | **否** —— 同上 | 无改动 | 其免费端点条款约束（非商业用途） | 同上；网络行为见 `SECURITY.md` 第二节 |
 | 7 | **Apple 系统框架**（AppKit / AVFoundation / CoreGraphics / ServiceManagement / Darwin） | **使用**：调用系统 API | **否** —— 链接系统 SDK，不随库分发 | 无改动 | Apple 相应开发协议 | `MiaoPet/Sources/*.swift` 的 `import` 语句 |
 | 8 | **WorkBuddy 产品思路**（桌面伙伴的产品定位、跟随宿主生命周期的交互设想） | **参考**：参考其产品定位与交互设计思路 | **否** | 未复制其代码或文档文字；交互与实现为独立编写 | 思路本身不受著作权保护；本项目不复制其代码 | `docs/摸鱼版WorkBuddy桌面宠物_首版方案_v0.4.md`（本仓库文档，非上游文件） |
-| 9 | 呼噜声 / 喵声（`purr.wav` / `meow.wav`） | **自有**：由本仓库脚本数字合成 | **是** | 自研，无上游 | 本项目作者，按 `LICENSE`（MIT）授权，可商用 | `MiaoPet/generate_sounds.py`；产物 `MiaoPet/Resources/purr.wav`、`meow.wav` |
+| 9 | 呼噜声 / 喵声（`purr.wav` / `meow.wav`） | **自有**：由本仓库脚本数字合成 | **是** | 自研，无上游 | 本项目作者，按 `LICENSE`（PolyForm Noncommercial 1.0.0）授权，禁止商用 | `MiaoPet/generate_sounds.py`；产物 `MiaoPet/Resources/purr.wav`、`meow.wav` |
 
 ---
 
@@ -49,7 +49,7 @@
 
 - 第 1–3 行**做了改动**（拆帧、透明化、重采样、面部区域替换）→ 由此产生的是**衍生作品**。衍生作品的著作权行使需要上游许可，本项目没有、也不声称有。所以这三行只能"学习演示"，不能"授权分发"。
 - 第 5–7 行**无改动** → 只是调用，不产生衍生作品，但需遵守其接口条款（如 Open-Meteo 的署名要求）。
-- 第 9 行**自有** → 可按 MIT 授权，可商用，见 `LICENSE`。
+- 第 9 行**自有** → 按 `LICENSE`（PolyForm Noncommercial 1.0.0）授权，非商业可用、禁止商用。
 
 ---
 
@@ -67,7 +67,7 @@
 
 ## 六、如果要换成你自己的 IP 形象
 
-本项目结构上已经把"形象"和"逻辑"分开了：换形象只需要替换 `MiaoPet/Resources/` 下的帧序列与贴片，代码不用动。这样做的附带好处是——**你可以得到一个完全没有第三方形象权利负担的版本**，那时 `LICENSE-ASSETS` 〇(a) 就不再适用，代码部分你可按 MIT 自由商用。
+本项目结构上已经把"形象"和"逻辑"分开了：换形象只需要替换 `MiaoPet/Resources/` 下的帧序列与贴片，代码不用动。这样做的附带好处是——**你可以得到一个完全没有第三方形象权利负担的版本**，那时 `LICENSE-ASSETS` 〇(a) 就不再适用，代码部分仍受 `LICENSE`（PolyForm Noncommercial 1.0.0）约束，不可商用。
 
 替换步骤见 `使用说明.md` 的"素材替换"小节（若不存在，按 `eyes.json` 与 `expression_patches/` 的目录约定照做即可）。
 
