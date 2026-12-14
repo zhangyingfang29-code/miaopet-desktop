@@ -8,19 +8,28 @@
 #   3) 断言三件事同时成立——有 RESULT 行、分子==分母、分母==期望常量。
 # 第三条专防「删掉一条断言让它变绿」：27 项删成 26 项再全 PASS，前两条照样成立。
 #
+# 本脚本自身也必须能失败。已堵的四个自欺口子：
+#   a) 期望常量必须是**正整数**。0 会让 n==m 与 m==expect 同时恒真 → 零断言全绿。
+#   b) SELFTEST_NORUN 模式的输出必须与真跑可区分：打 PASS-NORUN 并在 stderr 告警，
+#      否则「进程一次没启动」与「全部通过」输出长得一模一样。
+#   c) 隔离断言用专属 marker（EMOTION_SELFTEST_BEGIN / SETTINGS SELFTEST BEGIN）判定，
+#      不用「各自日志含 RESULT」——后者被前一条断言蕴含，永远真，占着覆盖位不干活。
+#   d) 清空日志失败立即报错退出，不吞掉；否则下一次 grep 读到的是上一次的陈旧日志。
+#
 # 用法：
 #   EXPECT_TOTAL=27 ./tools/selftest-run.sh emotion     # 日志 /tmp/miaopet_selftest.log
 #   EXPECT_TOTAL=12 ./tools/selftest-run.sh settings    # 日志 /tmp/miaopet_selftest.log
 #   ./tools/selftest-run.sh both                        # 两项串行，各自独立日志
 #
 # 环境变量：
-#   EXPECT_TOTAL     单项模式必填，期望断言总数
-#   EMOTION_TOTAL    both 模式下 emotion 的期望数（默认 27）
-#   SETTINGS_TOTAL   both 模式下 settings 的期望数（默认 12）
-#   MIAOPET_APP      .app 路径（默认 ../摸鱼喵.app）
+#   EXPECT_TOTAL     单项模式必填，期望断言总数（正整数）
+#   EMOTION_TOTAL    both 模式下 emotion 的期望数（默认 27，须正整数）
+#   SETTINGS_TOTAL   both 模式下 settings 的期望数（默认 12，须正整数）
+#   MIAOPET_APP      .app 路径（默认 <仓库根>/摸鱼喵.app）
 #   SELFTEST_TIMEOUT 等待 RESULT 的超时秒数（默认 20）
+#   SELFTEST_NORUN   1 = 不启动 App，只解析现有日志（负控制用，输出带 -NORUN 标记）
 #
-# 退出码：0 全通过；1 失败；2 用法错误
+# 退出码：0 全通过；1 失败；2 用法错误（含期望常量非法）
 
 set -u
 
@@ -31,6 +40,9 @@ APP="${MIAOPET_APP:-$ROOT/摸鱼喵.app}"
 BIN="$APP/Contents/MacOS/MiaoPet"
 TIMEOUT="${SELFTEST_TIMEOUT:-20}"
 DEFAULT_LOG="/tmp/miaopet_selftest.log"
+EMO_LOG="/tmp/miaopet_selftest_emotion.log"
+SET_LOG="/tmp/miaopet_selftest_settings.log"
+NORUN="${SELFTEST_NORUN:-0}"
 MODE="${1:-}"
 
 case "$MODE" in
@@ -48,17 +60,37 @@ if [ ! -x "$BIN" ]; then
     exit 1
 fi
 
+# 期望常量必须是正整数。
+# 放在 run_one 入口单点校验，而不是在三个调用点各写一遍——将来新增第 4 个自测时，
+# 忘记加校验就等于忘了关这道门。0 的后果最严重：n==m 与 m==expect 同时恒真。
+require_pos_int() {
+    local v="$1" name="$2"
+    if [[ ! "$v" == <-> ]] || (( v <= 0 )); then
+        print -u2 -- "期望常量非法：$name='$v'（须为正整数）。0 会让所有断言恒真。"
+        exit 2
+    fi
+}
+
+# 标出「这次没有真的运行」——装置被旁路时，输出不能和通过一模一样
+if [ "$NORUN" = "1" ]; then
+    print -u2 -- "!! SELFTEST_NORUN=1：未启动 App，仅解析现有日志。此结果不构成执行证据。"
+fi
+
 # run_one <flag> <tag> <expect> <logfile> <isolate:0|1>
 # isolate=1 时用 MIAOPET_SELFTEST_LOG 指定独立日志，避免两项互相覆盖
-# SELFTEST_NORUN=1 时不启动进程，只解析 logfile —— 用于负控制（验证「日志被清空/损坏」确实会判失败）
 run_one() {
     local flag="$1" tag="$2" expect="$3" log="$4" isolate="$5"
 
-    if [ "${SELFTEST_NORUN:-0}" = "1" ]; then
+    require_pos_int "$expect" "expect($tag)"
+
+    if [ "$NORUN" = "1" ]; then
         # 不跑进程、不清日志，直接走下面的解析断言
         :
     else
-        : > "$log" 2>/dev/null
+        if ! : > "$log"; then
+            print -u2 -- "FAIL[$tag]: 无法清空日志 $log（权限或路径问题）。不清空会读到上一次的陈旧结果。"
+            exit 1
+        fi
 
         if [ "$isolate" = "1" ]; then
             MIAOPET_SELFTEST_LOG="$log" "$BIN" "$flag" &
@@ -109,20 +141,44 @@ run_one() {
         return 1
     fi
 
-    print -- "PASS[$tag]: $n/$m（日志 $log）"
+    if [ "$NORUN" = "1" ]; then
+        print -- "PASS-NORUN[$tag]: $n/$m（仅解析 $log，本次未运行）"
+    else
+        print -- "PASS[$tag]: $n/$m（日志 $log）"
+    fi
     return 0
 }
 
 if [ "$MODE" = "both" ]; then
-    run_one "--selftest-emotion"  emotion  "${EMOTION_TOTAL:-27}"  "/tmp/miaopet_selftest_emotion.log"  1 || exit 1
-    run_one "--selftest-settings" settings "${SETTINGS_TOTAL:-12}" "/tmp/miaopet_selftest_settings.log" 1 || exit 1
-    # 日志隔离断言：两项结果必须同时存在（旧实现会被后者抹掉）
-    if grep -q '=== RESULT' /tmp/miaopet_selftest_emotion.log 2>/dev/null &&
-       grep -q '=== RESULT' /tmp/miaopet_selftest_settings.log 2>/dev/null; then
-        print -- "PASS[isolate]: 两项自测日志互不覆盖"
-    else
-        print -u2 -- "FAIL[isolate]: 两项自测日志发生覆盖，无法同时留存"
+    run_one "--selftest-emotion"  emotion  "${EMOTION_TOTAL:-27}"  "$EMO_LOG" 1 || exit 1
+    run_one "--selftest-settings" settings "${SETTINGS_TOTAL:-12}" "$SET_LOG" 1 || exit 1
+
+    # 隔离断言：用专属 marker 判定，而不是「各自日志含 RESULT」。
+    # 后者被上面两次 run_one 的断言 1 蕴含，永远真，探不到它声称要探的覆盖 bug。
+    iso_ok=1
+    if ! grep -q 'EMOTION_SELFTEST_BEGIN' "$EMO_LOG" 2>/dev/null; then
+        print -u2 -- "FAIL[isolate]: emotion 日志缺 EMOTION_SELFTEST_BEGIN（这份不是 emotion 的输出）"
+        iso_ok=0
+    fi
+    if grep -q 'SETTINGS SELFTEST BEGIN' "$EMO_LOG" 2>/dev/null; then
+        print -u2 -- "FAIL[isolate]: emotion 日志里混入 SETTINGS 内容（日志被覆盖）"
+        iso_ok=0
+    fi
+    if ! grep -q 'SETTINGS SELFTEST BEGIN' "$SET_LOG" 2>/dev/null; then
+        print -u2 -- "FAIL[isolate]: settings 日志缺 SETTINGS SELFTEST BEGIN（这份不是 settings 的输出）"
+        iso_ok=0
+    fi
+    if grep -q 'EMOTION_SELFTEST_BEGIN' "$SET_LOG" 2>/dev/null; then
+        print -u2 -- "FAIL[isolate]: settings 日志里混入 EMOTION 内容（日志被覆盖）"
+        iso_ok=0
+    fi
+    if [ "$iso_ok" != "1" ]; then
         exit 1
+    fi
+    if [ "$NORUN" = "1" ]; then
+        print -- "PASS-NORUN[isolate]: 两份日志各含自己的专属 marker，互不混入（本次未运行）"
+    else
+        print -- "PASS[isolate]: 两份日志各含自己的专属 marker，互不混入"
     fi
     exit 0
 fi
